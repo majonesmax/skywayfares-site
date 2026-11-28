@@ -14,11 +14,79 @@
   function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }
   function save(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* a private window: the page still works */ } }
   let memWallet = null;
+  // A guest's Wings, or the signed-in member's.
   function wallet() {
+    const m = member();
+    if (m) return m.wings;
     try { const v = localStorage.getItem(WALLET); if (v != null) return +v; } catch {}
     return memWallet ?? START_WINGS;
   }
-  function setWallet(v) { memWallet = Math.max(0, Math.round(v)); try { localStorage.setItem(WALLET, String(memWallet)); } catch {} paintWallet(); }
+  function setWallet(v) {
+    const n = Math.max(0, Math.round(v));
+    if (member()) updateMember((m) => { m.wings = n; });
+    else { memWallet = n; try { localStorage.setItem(WALLET, String(n)); } catch {} }
+    paintWallet();
+  }
+
+  // ---- The Skyway Club: member cards kept in this browser only. A card is its number, a hash of its 5-character
+  // code word and what it's earned: Wings, trips, jobs played, miles flown. Nothing else, and nothing leaves here.
+  const CLUB = 'skyway.club.v1';
+  let memClub = null;
+  function club() {
+    try { const c = JSON.parse(localStorage.getItem(CLUB)); if (c && c.members) return c; } catch {}
+    return memClub || { members: {}, current: null };
+  }
+  function saveClub(c) { memClub = c; try { localStorage.setItem(CLUB, JSON.stringify(c)); } catch {} }
+  function member() { const c = club(); return (c.current && c.members[c.current]) || null; }
+  function updateMember(fn) { const c = club(); const m = c.current && c.members[c.current]; if (m) { fn(m); saveClub(c); } }
+  const codeOk = (code) => /^[A-Z0-9]{5}$/.test(String(code || '').toUpperCase());
+  async function hashCode(number, code) {
+    const text = `skyway:${number}:${String(code).toUpperCase()}`;
+    try {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+      return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    } catch {
+      let h = 2166136261;
+      for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+      return `f${h.toString(16)}`;
+    }
+  }
+  // Member numbers look like SKY 1985-04217.
+  const memberNo = (digits) => `SKY 1985-${digits}`;
+  const digitsOf = (text) => (String(text || '').match(/(\d{5})\s*$/) || [])[1] || null;
+  async function join(code) {
+    if (!codeOk(code)) throw new Error('code');
+    const c = club();
+    let d;
+    do d = String(10000 + Math.floor(Math.random() * 90000)); while (c.members[d]);
+    c.members[d] = { number: d, hash: await hashCode(d, code), joined: today1985(), wings: wallet(), trips: [], jobs: 0, miles: 0 };
+    c.current = d;
+    saveClub(c);
+    paintWallet();
+    return c.members[d];
+  }
+  async function signIn(number, code) {
+    const d = digitsOf(number), c = club();
+    if (!d || !c.members[d] || !codeOk(code)) return false;
+    if (c.members[d].hash !== (await hashCode(d, code))) return false;
+    c.current = d; saveClub(c); paintWallet();
+    return true;
+  }
+  function signOut() { const c = club(); c.current = null; saveClub(c); paintWallet(); }
+  const TIERS = [['Gold', 25000], ['Silver', 10000], ['Blue', 0]];
+  const tierOf = (miles) => TIERS.find(([, at]) => miles >= at);
+  // A paid trip goes on the member's card with the miles its flights cover (the member's own seat, not the party's).
+  function keepTrip(s) {
+    updateMember((m) => {
+      const legs = [...(s.out?.legs || []), ...(s.ret?.legs || [])];
+      const flown = Math.round(legs.reduce((t, l) => t + miles(l.from, l.to), 0));
+      m.trips.unshift({ trip: s.trip, out: s.out, ret: s.ret || null, seats: s.seats || {}, meals: s.meals || {}, addons: s.addons || {},
+        names: s.names, booking: s.booking, miles: flown });
+      m.miles += flown;
+    });
+  }
+  function updateTrip(ref, fn) { updateMember((m) => { const t = m.trips.find((x) => x.booking.ref === ref); if (t) fn(t); }); }
+  function noteJob() { updateMember((m) => { m.jobs++; }); }
 
   // ---- Places and times. ----
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -185,12 +253,21 @@
     }
     return rows;
   }
-  // Seats others hold on a flight: the same each time you look (from the flight's key).
-  function taken(legKey, seat) {
-    let h = 2166136261;
-    for (const ch of legKey + seat) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
-    return h % 100 < 38;
+  // Seats others hold on a flight. A local simulation, the same for everyone who looks at the same moment: each flight
+  // (its key carries its date) ends up 55 to 70 percent full, like the load factors of the day. It fills from about a
+  // fifth full two months out as the date comes closer on the site's clock (today's date and time, in 1985). Each
+  // seat has its own place in the queue, so a seat taken stays taken.
+  const seed = (text) => { let h = 2166136261; for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return h; };
+  // This moment, moved to 1985: today's date there, the time it is now (as a UTC instant, like each leg's departure).
+  function now1985() { const t = new Date(); return dayOf(today1985()) + (t.getHours() * 60 + t.getMinutes() + t.getTimezoneOffset()) / 1440; }
+  function loadFactor(leg) {
+    const final = 0.55 + (seed(leg.key) % 1000) / 1000 * 0.15;
+    const out = leg.dep / DAY - now1985();
+    if (out <= 0) return final;
+    return final - (final - 0.2) * Math.min(1, out / 60) ** 0.7;
   }
+  function taken(leg, seat) { return (seed(leg.key + seat) % 10000) / 10000 < loadFactor(leg); }
+  const departed = (leg) => leg.dep / DAY < now1985();
 
   // ---- Meals: what a period menu offered, by the time of day and the length of the flight. ----
   function mealFor(leg) {
@@ -276,7 +353,10 @@
       </div>`;
     document.body.append(foot);
   }
-  function paintWallet() { const el = document.getElementById('wallet-n'); if (el) el.textContent = wallet(); }
+  function paintWallet() {
+    const el = document.getElementById('wallet-n'); if (el) el.textContent = wallet();
+    const link = document.getElementById('club-link'); if (link) { const m = member(); link.textContent = m ? memberNo(m.number) : 'Sign in'; }
+  }
 
   const WING = window.SkyHead.WING;
 
@@ -360,8 +440,8 @@
   function today1985() { const t = new Date(); return `1985-${String(t.getMonth() + 1).padStart(2, '0')}-${String(Math.min(t.getDate(), t.getMonth() === 1 ? 28 : 31)).padStart(2, '0')}`; }
 
   window.Skyway = {
-    DATA, AP, AL, town, load, save, wallet, setWallet, START_WINGS, dayOf, isoOf, longDate, shortDate, city, where, placeName, placeLong,
-    clock, span, miles, typeName, planeImg, flightName, legsOn, search, stopNote, dayMark, mark, INK, cabin, taken, SEAT_PRICE, mealFor, bill, ADDONS,
+    DATA, AP, AL, town, load, save, wallet, setWallet, club, member, join, signIn, signOut, codeOk, memberNo, digitsOf, tierOf, TIERS, keepTrip, updateTrip, noteJob, START_WINGS, dayOf, isoOf, longDate, shortDate, city, where, placeName, placeLong,
+    clock, span, miles, typeName, planeImg, flightName, legsOn, search, stopNote, dayMark, mark, INK, cabin, taken, loadFactor, departed, now1985, SEAT_PRICE, mealFor, bill, ADDONS,
     TAGLINES, heroTagline, stillFlying, frame, banner, fillAds, notice, modal, close, bagRoom, today1985, MONTHS, DAYS, WING,
   };
 })();

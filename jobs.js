@@ -207,6 +207,7 @@
         if (left > 0) return;
         clearInterval(timer); running = false; job.stop && job.stop();
         K.setWallet(K.wallet() + earned);
+        K.noteJob();
         played(kind);
         stage.innerHTML = `<div class="shift-end"><b>Shift's over.</b> ${job.unit} ${n}. You earned ${earned} Wings.</div>`;
         start.textContent = 'Done'; start.disabled = false;

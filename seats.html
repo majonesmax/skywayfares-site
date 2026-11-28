@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<script src="frame.js"></script><script>SkyHead('seats');</script>
+<script src="frame.js"></script><script>SkyHead(new URLSearchParams(location.search).get('ref') ? null : 'seats');</script>
 <main class="page">
   <div class="seat-tabs" id="tabs"></div>
   <div class="seat-layout">
@@ -41,13 +41,19 @@
 <script>
 addEventListener('DOMContentLoaded', () => {
   const K = Skyway;
-  K.frame('seats');
-  const s = K.load();
+  // Two ways in: picking seats while booking, or changing a seat on a trip the Skyway Club keeps (?ref=ABCDEF&leg=0).
+  const q = new URLSearchParams(location.search);
+  const ref = q.get('ref');
+  const kept = ref && K.member()?.trips.find((t) => t.booking.ref === ref);
+  if (ref && !kept) { location.href = 'club.html'; return; }
+  K.frame(kept ? null : 'seats');
+  const s = kept ? JSON.parse(JSON.stringify(kept)) : K.load();
   if (!s.out) { location.href = 'index.html'; return; }
   s.seats ||= {};
   const legs = [...s.out.legs, ...(s.ret?.legs || [])];
   const pax = s.trip.pax || 1;
-  let at = 0;
+  let at = kept ? Math.min(legs.length - 1, +q.get('leg') || 0) : 0;
+  const before = JSON.parse(JSON.stringify(s.seats));
   const el = (id) => document.getElementById(id);
   const LABEL = { first: 'First class', stretch: 'Stretch row', coach: 'Coach' };
 
@@ -64,7 +70,7 @@ addEventListener('DOMContentLoaded', () => {
       lastCls = r.cls === 'stretch' ? lastCls : r.cls; lastSmoke = r.smoking;
       // Nose to the left: the right-hand seats (the end of the alphabet) are on top.
       const groups = r.groups.slice().reverse().map((g) => g.split('').reverse().map((L) => {
-        const id = `${r.row}${L}`, taken = K.taken(l.key, id) && !mine.includes(id);
+        const id = `${r.row}${L}`, taken = (K.taken(l, id) || (kept && r.cls === 'first' && !mine.includes(id))) && !mine.includes(id);
         const cls = ['seat', r.cls === 'first' ? 'first' : r.cls === 'stretch' ? 'stretch' : '', r.smoking ? 'smoke' : '', taken ? 'taken' : '', mine.includes(id) ? 'mine' : ''].join(' ');
         return `<button class="${cls}" data-seat="${id}" ${taken ? 'disabled aria-label="Taken"' : `aria-label="Seat ${id}"`}>${L}</button>`;
       }).join('')).join('<div class="aisle"></div>');
@@ -84,6 +90,7 @@ addEventListener('DOMContentLoaded', () => {
 `;
   }
   function side() {
+    if (kept) return keptSide();
     const l = legs[at], mine = s.seats[l.key] || [], rows = K.cabin(l.kind);
     const line = (id) => { const r = rows.find((x) => x.row === parseInt(id, 10)); return `<li><span>Seat <b>${id}</b> · ${LABEL[r.cls]}${r.smoking ? ', smoking' : ''}</span><span>${K.SEAT_PRICE[r.cls] ? '+' + K.SEAT_PRICE[r.cls] : 'Free'}</span></li>`; };
     const done = legs.filter((x) => (s.seats[x.key] || []).length === pax).length;
@@ -95,15 +102,38 @@ addEventListener('DOMContentLoaded', () => {
     el('go').onclick = () => { K.save(s); location.href = 'extras.html'; };
     if (el('next-leg')) el('next-leg').onclick = () => { at++; all(); };
   }
+  // Changing a seat on a kept trip: one flight at a time. A move into the Stretch row costs its 8 Wings now. First
+  // class is upgraded at the gate.
+  function stretchCount(seats, l) { const rows = K.cabin(l.kind); return (seats[l.key] || []).filter((id) => rows.find((x) => x.row === parseInt(id, 10))?.cls === 'stretch').length; }
+  function keptSide() {
+    const l = legs[at], mine = s.seats[l.key] || [];
+    const extra = Math.max(0, stretchCount(s.seats, l) - stretchCount(before, l)) * K.SEAT_PRICE.stretch;
+    const gone = K.departed(l);
+    el('side').innerHTML = `<h3>Change your seat</h3>
+      <p>Trip <b>${s.booking.ref}</b>. ${gone ? 'This flight has left.' : `Your seat now: <b>${(before[l.key] || []).join(' ') || 'none yet'}</b>.`}</p>
+      <ul>${mine.map((id) => `<li><span>New seat <b>${id}</b></span></li>`).join('')}</ul>
+      <p class="note">${Math.round(K.loadFactor(l) * 100)}% of the seats are taken. The plane fills up as the day gets closer. First class upgrades are at the gate.</p>
+      ${extra ? `<p>The Stretch row costs <b>${extra} Wings</b>.</p>` : ''}
+      <button class="btn" id="save" ${gone ? 'disabled' : ''}>Save my seat</button>
+      <a class="btn ghost" href="club.html" style="text-align:center;text-decoration:none">Back to My Trips</a>`;
+    el('save').onclick = () => {
+      if (extra > K.wallet()) { el('save').textContent = 'Not enough Wings'; return; }
+      if (extra) K.setWallet(K.wallet() - extra);
+      K.updateTrip(ref, (t) => { t.seats = s.seats; });
+      location.href = 'club.html#' + ref;
+    };
+  }
   function all() { tabs(); plane(); side(); }
-  el('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) { at = +b.dataset.i; all(); } });
+  el('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b && !kept) { at = +b.dataset.i; all(); } });
+  if (kept) el('tabs').style.display = 'none';
   el('plane').addEventListener('click', (e) => {
     const b = e.target.closest('[data-seat]');
     if (!b || b.disabled) return;
     const l = legs[at], mine = (s.seats[l.key] ||= []), id = b.dataset.seat;
     if (mine.includes(id)) mine.splice(mine.indexOf(id), 1);
     else { mine.push(id); if (mine.length > pax) mine.shift(); }
-    K.save(s); all();
+    if (!kept) K.save(s);
+    all();
   });
   all();
 });

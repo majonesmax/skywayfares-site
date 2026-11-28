@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skyway Club · Skyway Fares</title>
+<meta name="description" content="Your Skyway Club card, your Wings and your trips.">
+<link rel="canonical" href="https://skywayfares.com/club.html">
+<meta name="robots" content="noindex">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Skyway Fares">
+<meta property="og:title" content="Skyway Club · Skyway Fares">
+<meta property="og:description" content="Your Skyway Club card, your Wings and your trips.">
+<meta property="og:url" content="https://skywayfares.com/club.html">
+<meta property="og:image" content="https://skywayfares.com/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#fbf3e6">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Courier+Prime:wght@400;700&family=Jost:ital,wght@0,400;0,500;0,600;0,700;1,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<script src="frame.js"></script><script>SkyHead(null);</script>
+<main class="page" id="club"></main>
+<script src="data.js" defer></script>
+<script src="feed.js" defer></script>
+<script src="skyway.js" defer></script>
+<script src="jobs.js" defer></script>
+<script src="vendor/jspdf.umd.min.js" defer></script>
+<script src="tickets.js" defer></script>
+<script>
+addEventListener('DOMContentLoaded', () => {
+  const K = Skyway;
+  K.frame(null);
+  const el = (id) => document.getElementById(id);
+  const q = new URLSearchParams(location.search);
+  const next = q.get('next'); // checkout or ticket: where to go back to after joining
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+  // The card, printed in the agency's colors, its tier on the band.
+  function card(m) {
+    const [tier] = K.tierOf(m.miles);
+    const toNext = K.TIERS.slice().reverse().find(([, at]) => at > m.miles);
+    return `<div class="card tier-${tier.toLowerCase()}">
+      <div class="card-band"></div>
+      <div class="card-in">
+        <div class="card-top"><span class="card-logo">SKYWAY <i>Club</i></span><span class="card-tier">${tier.toUpperCase()} MEMBER</span></div>
+        <div class="card-no">${K.memberNo(m.number)}</div>
+        <div class="card-row"><span><small>Member since</small>${K.longDate(m.joined).split(', ').slice(1).join(', ')}</span>
+          <span><small>Miles flown in 1985</small>${m.miles.toLocaleString('en-US')}</span><span><small>Wings</small>${m.wings}</span></div>
+      </div>
+    </div>
+    <p class="card-note">${toNext ? `Fly ${(toNext[1] - m.miles).toLocaleString('en-US')} more miles for ${toNext[0]}.` : 'You fly at our top tier.'}</p>`;
+  }
+
+  function trips(m) {
+    const now = K.now1985();
+    const up = m.trips.filter((t) => [...t.out.legs, ...(t.ret?.legs || [])].some((l) => !K.departed(l)));
+    const past = m.trips.filter((t) => !up.includes(t));
+    const tripCard = (t) => {
+      const legs = [...t.out.legs, ...(t.ret?.legs || [])];
+      const rows = legs.map((l, i) => {
+        const meal = K.mealFor(l), ids = t.meals?.[l.key] || [];
+        const dish = ids.map((id) => meal.choices.find((c) => c.id === id)?.name).filter(Boolean)[0] || meal.choices[0].name;
+        const seats = (t.seats?.[l.key] || []).join(' ') || 'At the gate';
+        return `<div class="kept-leg">${K.mark(l.al)}
+          <div><b>${K.AL[l.al].short} ${l.n}</b><span>${K.shortDate(K.isoOf(l.d))} · ${l.from} ${K.clock(l.depL)} → ${l.to} ${K.clock(l.arrL)}</span></div>
+          <div class="kept-type">${K.planeImg(l.al, l.kind, l.n)}<span>${K.typeName(l.al, l.kind)}</span></div>
+          <div><small>Seat</small><b>${seats}</b>${K.departed(l) ? '' : ` <a href="seats.html?ref=${t.booking.ref}&leg=${i}">Change seat</a>`}</div>
+          <div><small>${meal.name}</small><span>${esc(dish)}</span></div></div>`;
+      }).join('');
+      return `<article class="kept" id="${t.booking.ref}">
+        <div class="kept-head"><div><h3>${K.city(t.out.from)} to ${K.city(t.out.to)}${t.ret ? ' and back' : ''}</h3>
+          <span class="muted">${K.longDate(K.isoOf(t.out.d))} · Record locator <b class="mono">${t.booking.ref}</b> · ${t.miles.toLocaleString('en-US')} miles</span></div>
+          <button class="btn ghost" data-pdf="${t.booking.ref}">Ticket PDF</button></div>
+        ${rows}</article>`;
+    };
+    return `<section><div class="section-head"><h2>Coming up</h2></div>${up.map(tripCard).join('') || '<p class="muted">No trips coming up. <a href="index.html">Plan one.</a></p>'}</section>
+      <section><div class="section-head"><h2>Flown</h2></div>${past.map(tripCard).join('') || '<p class="muted">Your flown trips land here.</p>'}</section>`;
+  }
+
+  function signedIn(m) {
+    el('club').innerHTML = `<div class="club-top">
+        <div>${card(m)}</div>
+        <div class="side-card"><h3>Welcome back</h3>
+          <ul><li><span>Trips booked</span><b>${m.trips.length}</b></li><li><span>Shifts worked</span><b>${m.jobs}</b></li>
+          <li><span>Tier</span><b>${K.tierOf(m.miles)[0]}</b></li></ul>
+          <p class="note">Blue starts at zero. Silver starts at 10,000 miles and Gold at 25,000.</p>
+          <button class="btn ghost" id="out">Sign out</button></div>
+      </div>${trips(m)}`;
+    el('out').onclick = () => { K.signOut(); location.href = 'club.html'; };
+    el('club').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pdf]');
+      if (b) SkywayTicket.pdf(m.trips.find((t) => t.booking.ref === b.dataset.pdf));
+    });
+    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }
+
+  function guest() {
+    const cards = Object.keys(K.club().members);
+    el('club').innerHTML = `<div class="section-head"><h2>The Skyway Club</h2></div>
+      <p class="tagline">Fly like it's 1985 and get the miles for it.</p>
+      <div class="club-join">
+        <form class="side-card" id="join"><h3>Join the club</h3>
+          <p>Members keep their trips and their Wings. Every mile you fly counts toward Silver and Gold.</p>
+          <label><span class="lbl">Pick a code word</span><input name="code" maxlength="5" autocomplete="off" spellcheck="false" placeholder="MSP85"></label>
+          <p class="note">Five letters or numbers. Try your favorite airport code and two digits.</p>
+          <p class="form-msg" id="join-msg"></p>
+          <button class="btn big">Get my card</button></form>
+        <form class="side-card" id="in"><h3>Sign in</h3>
+          <label><span class="lbl">Member number</span><input name="number" autocomplete="off" placeholder="SKY 1985-04217"></label>
+          ${cards.length ? `<p class="note">Cards in this browser: ${cards.map((d) => `<button type="button" class="linkish" data-card="${d}">${K.memberNo(d)}</button>`).join(' ')}</p>` : ''}
+          <label><span class="lbl">Code word</span><input name="code" maxlength="5" autocomplete="off" spellcheck="false"></label>
+          <p class="form-msg" id="in-msg"></p>
+          <button class="btn">Sign in</button>
+          <p class="note"><button type="button" class="linkish" id="forgot">Forgot your code word?</button></p></form>
+      </div>`;
+    const join = el('join'), inForm = el('in');
+    join.onsubmit = async (e) => {
+      e.preventDefault();
+      const code = join.code.value.trim().toUpperCase();
+      if (!K.codeOk(code)) { el('join-msg').textContent = 'Your code word needs five letters or numbers.'; return; }
+      const m = await K.join(code);
+      // A trip paid for as a guest comes along onto the card.
+      const s = K.load();
+      if (s.booking && !m.trips.some((t) => t.booking.ref === s.booking.ref)) K.keepTrip(s);
+      el('club').innerHTML = `<div class="section-head"><h2>Welcome to the club</h2></div>
+        <div class="club-top"><div>${card(K.member())}</div><div class="side-card"><h3>Here's your card</h3>
+        <p>Your member number is <b class="mono">${K.memberNo(m.number)}</b>. Write it down with your code word. We can't look either one up for you.</p>
+        <a class="btn" href="${next === 'checkout' ? 'checkout.html' : next === 'ticket' ? 'club.html' : 'club.html'}" style="text-align:center;text-decoration:none">${next === 'checkout' ? 'Back to checkout' : 'See my trips'}</a></div></div>`;
+    };
+    inForm.onsubmit = async (e) => {
+      e.preventDefault();
+      if (await K.signIn(inForm.number.value, inForm.code.value.trim())) location.href = next === 'checkout' ? 'checkout.html' : 'club.html';
+      else el('in-msg').textContent = "That number and code word don't match a card here.";
+    };
+    inForm.addEventListener('click', (e) => { const b = e.target.closest('[data-card]'); if (b) { inForm.number.value = K.memberNo(b.dataset.card); inForm.code.focus(); } });
+    el('forgot').onclick = () => K.notice('Forgot your code word?', "We never keep a copy we can read so there's no way to look it up. You can start a new card. Your old card stays here in case it comes back to you.", 'Start a new card', () => join.code.focus());
+  }
+
+  const m = K.member();
+  m ? signedIn(m) : guest();
+});
+</script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "88ccb07259304460851671af2eaa2b10"}'></script><!-- End Cloudflare Web Analytics -->
+</body>
+</html>

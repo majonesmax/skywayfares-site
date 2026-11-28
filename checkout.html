@@ -66,11 +66,14 @@ addEventListener('DOMContentLoaded', () => {
 
   function purse() {
     const have = K.wallet(), short = b.total - have;
+    const m = K.member();
+    const clubBox = m ? `<p class="note">This trip goes on your Skyway Club card <b>${K.memberNo(m.number)}</b>.</p>`
+      : `<div class="join-offer"><b>Join the Skyway Club</b> to keep this trip and earn the miles. <a href="club.html?next=checkout">Get a card</a></div>`;
     el('purse').innerHTML = `<h3>Pay with Wings</h3>
       <div class="purse-n">${K.WING}${have}</div><span class="muted">Wings in your pocket</span>
       ${short > 0 ? `<div class="short">You're <b>${short} Wings</b> short for this trip.</div>
         <div><span class="ad-label">Advertisement</span><div id="job-ad"></div></div>` : ''}
-      <button class="btn big" id="pay" ${short > 0 ? 'disabled' : ''}>Pay ${b.total} Wings</button>`;
+      <button class="btn big" id="pay" ${short > 0 ? 'disabled' : ''}>Pay ${b.total} Wings</button>${clubBox}`;
     if (short > 0) {
       K.banner(el('job-ad'), Jobs.offer(), purse);
     }
@@ -82,6 +85,7 @@ addEventListener('DOMContentLoaded', () => {
       s.names = Array.from({ length: pax }, (_, i) => (s.names[i] || '').trim() || `Traveler ${i + 1}`);
       s.booking = { ref, paid: b.total, lines: b.lines, issued: s.trip.depart };
       K.save(s);
+      if (K.member()) K.keepTrip(s);
       location.href = 'ticket.html';
     };
   }
