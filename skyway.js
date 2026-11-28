@@ -237,8 +237,11 @@
     L101: { first: [5, 'AC|DG|HK'], coach: [30, 'AB|CDEFG|HK'], stretch: [1, 14], smoking: 8 },
     L15: { first: [4, 'AC|DG|HK'], coach: [26, 'AB|CDEFG|HK'], stretch: [1, 12], smoking: 7 },
     A30B: { first: [4, 'AC|DG|HK'], coach: [28, 'AB|CDEG|HK'], stretch: [1, 13], smoking: 7 },
-    B747: { first: [5, 'AC|DG|HK'], coach: [38, 'ABC|DEFG|HJK'], stretch: [1, 16], smoking: 9 },
-    B74S: { first: [4, 'AC|DG|HK'], coach: [30, 'ABC|DEFG|HJK'], stretch: [1, 13], smoking: 8 },
+    // The 747's upper deck, behind the spiral stair: by 1985 most airlines had turned the old lounge into a small
+    // cabin of 2+2 seats sold as first or business (about 12 to 16 on the -100/-200, fewer on the SP). Ours: 4 rows
+    // on the 747, 3 on the SP, numbered from 71, priced like first.
+    B747: { first: [5, 'AC|DG|HK'], coach: [38, 'ABC|DEFG|HJK'], stretch: [1, 16], smoking: 9, upper: [4, 'AB|DE'] },
+    B74S: { first: [4, 'AC|DG|HK'], coach: [30, 'ABC|DEFG|HJK'], stretch: [1, 13], smoking: 8, upper: [3, 'AB|DE'] },
   };
   const SEAT_PRICE = { first: 35, stretch: 8, coach: 0 };
   function cabin(kind) {
@@ -251,6 +254,7 @@
       const k = i + 1;
       rows.push({ row: r++, cls: c.stretch.includes(k) ? 'stretch' : 'coach', smoking: k > c.coach[0] - c.smoking, groups: c.coach[1].split('|') });
     }
+    for (let i = 0; i < (c.upper?.[0] || 0); i++) rows.push({ row: 71 + i, cls: 'first', deck: 'upper', groups: c.upper[1].split('|') });
     return rows;
   }
   // Seats others hold on a flight. A local simulation, the same for everyone who looks at the same moment: each flight

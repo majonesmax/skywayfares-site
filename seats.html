@@ -63,24 +63,32 @@ addEventListener('DOMContentLoaded', () => {
   }
   function plane() {
     const l = legs[at], rows = K.cabin(l.kind), mine = s.seats[l.key] || [];
-    let cols = '', lastCls = '', lastSmoke = false;
-    for (const r of rows) {
-      const zone = r.cls !== lastCls && r.cls !== 'stretch' ? (r.cls === 'first' ? 'First class' : 'Coach · No smoking')
-        : r.smoking && !lastSmoke ? 'Smoking' : '';
-      lastCls = r.cls === 'stretch' ? lastCls : r.cls; lastSmoke = r.smoking;
-      // Nose to the left: the right-hand seats (the end of the alphabet) are on top.
-      const groups = r.groups.slice().reverse().map((g) => g.split('').reverse().map((L) => {
-        const id = `${r.row}${L}`, taken = (K.taken(l, id) || (kept && r.cls === 'first' && !mine.includes(id))) && !mine.includes(id);
-        const cls = ['seat', r.cls === 'first' ? 'first' : r.cls === 'stretch' ? 'stretch' : '', r.smoking ? 'smoke' : '', taken ? 'taken' : '', mine.includes(id) ? 'mine' : ''].join(' ');
-        return `<button class="${cls}" data-seat="${id}" ${taken ? 'disabled aria-label="Taken"' : `aria-label="Seat ${id}"`}>${L}</button>`;
-      }).join('')).join('<div class="aisle"></div>');
-      cols += `<div class="col ${r.smoking ? 'smoke' : ''} ${r.cls === 'first' ? 'first-cls' : ''}">${zone ? `<span class="zone">${zone}</span>` : ''}<span class="rn">${r.row}</span>${groups}</div>`;
-    }
+    // One deck's seats, nose to the left: the right-hand seats (the end of the alphabet) are on top.
+    const deck = (list, upper) => {
+      let cols = '', lastCls = '', lastSmoke = false;
+      for (const r of list) {
+        const zone = upper ? (r === list[0] ? 'Upper deck · First class' : '')
+          : r.cls !== lastCls && r.cls !== 'stretch' ? (r.cls === 'first' ? 'First class' : 'Coach · No smoking')
+          : r.smoking && !lastSmoke ? 'Smoking' : '';
+        lastCls = r.cls === 'stretch' ? lastCls : r.cls; lastSmoke = r.smoking;
+        const groups = r.groups.slice().reverse().map((g) => g.split('').reverse().map((L) => {
+          const id = `${r.row}${L}`, taken = (K.taken(l, id) || (kept && r.cls === 'first' && !mine.includes(id))) && !mine.includes(id);
+          const cls = ['seat', r.cls === 'first' ? 'first' : r.cls === 'stretch' ? 'stretch' : '', r.smoking ? 'smoke' : '', taken ? 'taken' : '', mine.includes(id) ? 'mine' : ''].join(' ');
+          return `<button class="${cls}" data-seat="${id}" ${taken ? 'disabled aria-label="Taken"' : `aria-label="Seat ${id}"`}>${L}</button>`;
+        }).join('')).join('<div class="aisle"></div>');
+        cols += `<div class="col ${r.smoking ? 'smoke' : ''} ${r.cls === 'first' ? 'first-cls' : ''}">${zone ? `<span class="zone">${zone}</span>` : ''}<span class="rn">${r.row}</span>${groups}</div>`;
+      }
+      return cols;
+    };
+    const main = rows.filter((r) => r.deck !== 'upper'), up = rows.filter((r) => r.deck === 'upper');
+    const stair = '<div class="stair" title="Spiral stair to the upper deck"><span>Stair</span></div>';
+    const cols = (up.length ? `<div class="col">${stair}</div>` : '') + deck(main, false);
+    const upper = up.length ? `<div class="deck-label">Upper deck</div><div class="fuselage upper-deck"><div class="cabin-cols"><div class="col">${stair}</div>${deck(up, true)}</div></div><div class="deck-label">Main deck</div>` : '';
     const a = K.AL[l.al];
     el('plane').innerHTML = `<div class="plane-head"><div><h2>${a.short} ${l.n} · ${K.typeName(l.al, l.kind)}</h2><span>${K.placeName(l.from)} to ${K.placeName(l.to)} · Leaves ${K.clock(l.depL)}</span></div>${K.planeImg(l.al, l.kind, l.n, 'plane-side')}</div>
-      <div class="fuselage"><div class="cabin-cols">${cols}</div></div>
+      ${upper}<div class="fuselage"><div class="cabin-cols">${cols}</div></div>
       <div class="legend">
-        <span><i style="background:var(--gold-soft)"></i>First class +${K.SEAT_PRICE.first}</span>
+        <span><i style="background:var(--gold-soft)"></i>First class${up.length ? ' and upper deck' : ''} +${K.SEAT_PRICE.first}</span>
         <span><i style="background:var(--peach-soft)"></i>Stretch row +${K.SEAT_PRICE.stretch}</span>
         <span><i style="background:var(--sea-soft)"></i>Coach</span>
         <span><i style="background:#e9d6e3"></i>Smoking section</span>
