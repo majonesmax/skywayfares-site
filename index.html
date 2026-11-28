@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skyway Fares · Fly like it's 1985</title>
+<meta name="description" content="Book a trip on the airlines of 1985. We find nonstops and connections on Republic, Eastern, Western, PSA, Ozark and more. Pick a seat in smoking or non-smoking and order dinner before you fly.">
+<link rel="canonical" href="https://skywayfares.com/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Skyway Fares">
+<meta property="og:title" content="Skyway Fares · Fly like it's 1985">
+<meta property="og:description" content="Book a trip on the airlines of 1985. We find nonstops and connections on Republic, Eastern, Western, PSA, Ozark and more. Pick a seat in smoking or non-smoking and order dinner before you fly.">
+<meta property="og:url" content="https://skywayfares.com/">
+<meta property="og:image" content="https://skywayfares.com/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#fbf3e6">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Courier+Prime:wght@400;700&family=Jost:ital,wght@0,400;0,500;0,600;0,700;1,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Skyway Fares","url":"https://skywayfares.com/","description":"A make-believe travel agency from a 1985 that never ended, part of the Skyarium world. Play money only."}</script>
+</head>
+<body>
+<script src="frame.js"></script><script>SkyHead(null);</script>
+<section class="hero">
+  <div class="hero-sun" aria-hidden="true"></div>
+  <div class="hero-in">
+    <div>
+      <h1 id="tagline">Prices like it's 1985.</h1>
+      <p class="lead">Book online or call us at 1-800-555-0119. Tell us where you're headed and we'll handle the rest. Our agents know every airline's schedule by heart. We find the connections other agencies miss and the fares that leave room for a souvenir.</p>
+      <p class="muted">Short on Wings? Our friends at the airport are always hiring.</p>
+    </div>
+    <form class="book" id="book" autocomplete="off">
+      <h2>Plan your trip</h2>
+      <div class="trip-type" role="radiogroup" aria-label="Trip type">
+        <label><input type="radio" name="type" value="round" checked> Round trip</label>
+        <label><input type="radio" name="type" value="one"> One way</label>
+      </div>
+      <div class="fields">
+        <div><label class="lbl" id="l-from">From</label><button type="button" class="pick" id="from" aria-labelledby="l-from from"></button></div>
+        <div><label class="lbl" id="l-to">To</label><button type="button" class="pick" id="to" aria-labelledby="l-to to"></button></div>
+        <div><label class="lbl" id="l-dep">Leaving</label><button type="button" class="pick" id="depart" aria-labelledby="l-dep depart"></button></div>
+        <div id="ret-wrap"><label class="lbl" id="l-ret">Coming back</label><button type="button" class="pick" id="ret" aria-labelledby="l-ret ret"></button></div>
+        <div><label class="lbl">Travelers</label>
+          <div class="pax"><button type="button" id="pax-minus" aria-label="One fewer traveler">−</button><output id="pax">1</output><button type="button" id="pax-plus" aria-label="One more traveler">+</button><span class="muted">adults</span></div>
+        </div>
+        <div class="swap"><button type="button" class="btn ghost" id="swap">Swap cities ⇄</button></div>
+      </div>
+      <div class="book-go">
+        <small id="book-msg">One low fare for each traveler.</small>
+        <button class="btn big" type="submit">Find flights</button>
+      </div>
+    </form>
+  </div>
+  <div class="hero-bands" aria-hidden="true"></div>
+</section>
+
+<div class="ads"><div><span class="ad-label">Advertisement</span><div id="ad1"></div></div><div><span class="ad-label">Advertisement</span><div id="ad2"></div></div></div>
+
+<section class="section" id="deals">
+  <div class="section-head"><h2>This week's fare deals</h2></div>
+  <p class="tagline">Every fare is a 1985 fare.</p>
+  <div class="deals" id="deal-list"></div>
+</section>
+
+<div class="ads"><div><span class="ad-label">Advertisement</span><div id="ad3"></div></div><div><span class="ad-label">Advertisement</span><div id="ad4"></div></div><div><span class="ad-label">Advertisement</span><div id="ad5"></div></div><div><span class="ad-label">Advertisement</span><div id="ad6"></div></div></div>
+
+
+
+<script src="data.js" defer></script>
+<script src="feed.js" defer></script>
+<script src="skyway.js" defer></script>
+<script src="jobs.js" defer></script>
+<script src="pickers.js" defer></script>
+<script>
+addEventListener('DOMContentLoaded', () => {
+  const K = Skyway;
+  K.frame(null);
+  document.getElementById('tagline').textContent = K.heroTagline();
+  K.fillAds(['ad1', 'ad2', 'ad3', 'ad4', 'ad5', 'ad6'].map((id) => document.getElementById(id)), { air: true });
+
+  const s = K.load();
+  const t = s.trip || {};
+  const plus = (iso, n) => K.isoOf(K.dayOf(iso) + n);
+  const state = { type: t.type || 'round', from: t.from || 'MSP', to: t.to || 'MIA', depart: t.depart || K.today1985(), ret: t.ret || null, pax: t.pax || 1 };
+  if (!state.ret || state.ret < state.depart) state.ret = plus(state.depart, 7);
+  if (state.ret > '1985-12-31') state.ret = '1985-12-31';
+
+  const el = (id) => document.getElementById(id);
+  function paint() {
+    const place = (c) => c ? `<b><span class="code">${c}</span>${K.placeName(c)}</b><small>${K.where(c)}</small>` : '<b>Choose a city</b><small>From the timetable index</small>';
+    el('from').innerHTML = place(state.from); el('from').classList.toggle('empty', !state.from);
+    el('to').innerHTML = place(state.to); el('to').classList.toggle('empty', !state.to);
+    const day = (iso) => { const [w, md, y] = K.longDate(iso).split(', '); return `<b>${md}</b><small>${w}, ${y}</small>`; };
+    el('depart').innerHTML = day(state.depart);
+    el('ret').innerHTML = day(state.ret);
+    el('ret-wrap').classList.toggle('field-off', state.type === 'one');
+    el('pax').textContent = state.pax;
+    document.querySelector(`input[name=type][value=${state.type}]`).checked = true;
+  }
+  paint();
+
+  document.querySelectorAll('input[name=type]').forEach((r) => r.addEventListener('change', () => { state.type = r.value; paint(); }));
+  el('from').addEventListener('click', () => Pickers.city(el('from'), 'Leaving from', state.from, (c) => { state.from = c; paint(); }));
+  el('to').addEventListener('click', () => Pickers.city(el('to'), 'Going to', state.to, (c) => { state.to = c; paint(); }));
+  el('depart').addEventListener('click', () => Pickers.date(el('depart'), state.depart, null, (iso) => { state.depart = iso; if (state.ret < iso) state.ret = iso; paint(); deals(); }));
+  el('ret').addEventListener('click', () => Pickers.date(el('ret'), state.ret, state.depart, (iso) => { state.ret = iso; paint(); }));
+  el('pax-minus').addEventListener('click', () => { state.pax = Math.max(1, state.pax - 1); paint(); });
+  el('pax-plus').addEventListener('click', () => { state.pax = Math.min(4, state.pax + 1); paint(); });
+  el('swap').addEventListener('click', () => { [state.from, state.to] = [state.to, state.from]; paint(); });
+  el('book').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!state.from || !state.to || state.from === state.to) { el('book-msg').textContent = 'Pick two different cities.'; return; }
+    K.save({ trip: { ...state, ret: state.type === 'round' ? state.ret : null } });
+    location.href = 'results.html';
+  });
+
+  // Fare deals: the cheapest real itinerary on the chosen day for a few trips people loved in 1985.
+  const DEALS = [
+    ['MSP', 'MCO', 'sun'], ['ORD', 'LAS', 'desert'], ['EWR', 'MIA', 'palms'], ['STL', 'DEN', 'peaks'], ['DTW', 'TPA', 'sun'], ['SFO', 'HNL', 'palms'],
+  ];
+  const ART = {
+    sun: ['#fde3b0', '#f7b58c', '#ec8a7d'], desert: ['#fbd9a8', '#f0a26a', '#c96a5a'], palms: ['#cfe6e1', '#a9cfe0', '#f6cdd6'], peaks: ['#dbe8ef', '#a9cfe0', '#8f4672'],
+  };
+  function art(kind) {
+    const [a, b, c] = ART[kind];
+    const sun = `<circle cx="240" cy="96" r="54" fill="url(#g${kind})"/>` +
+      [0, 1, 2, 3].map((i) => `<rect x="170" y="${100 + i * 12}" width="140" height="${3 + i}" fill="${a}"/>`).join('');
+    const land = kind === 'peaks' ? `<path d="M0 130 L70 60 L110 100 L170 40 L250 130 Z" fill="${c}" opacity=".75"/>`
+      : kind === 'desert' ? `<path d="M0 130 L0 104 L40 104 L48 86 L92 86 L100 104 L330 104 L330 130 Z" fill="${c}" opacity=".7"/>`
+      : kind === 'palms' ? `<path d="M60 130 C64 100 66 80 74 56" stroke="${c}" stroke-width="6" fill="none"/><path d="M74 56 C60 44 40 46 28 54 M74 56 C66 38 74 26 90 22 M74 56 C90 46 108 50 118 60 M74 56 C82 60 90 72 92 84" stroke="${c}" stroke-width="7" stroke-linecap="round" fill="none"/>`
+      : `<rect x="0" y="112" width="330" height="18" fill="${c}" opacity=".5"/>`;
+    return `<svg viewBox="0 0 330 130" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="g${kind}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2c25b"/><stop offset="1" stop-color="#e5694a"/></linearGradient></defs>
+      <rect width="330" height="130" fill="${b}"/><rect width="330" height="60" fill="${a}"/>${sun}${land}</svg>`;
+  }
+  function deals() {
+    el('deal-list').innerHTML = DEALS.map(([f, to, kind]) => {
+      const its = K.search(f, to, state.depart);
+      if (!its.length) return '';
+      const best = its.reduce((a, b) => (b.fare < a.fare ? b : a));
+      const how = best.stops ? `${best.stops} stop${best.stops > 1 ? 's' : ''} via ${best.legs.slice(0, -1).map((l) => K.city(l.to)).join(' and ')}` : 'Nonstop';
+      return `<button class="deal" data-from="${f}" data-to="${to}">
+        <div class="deal-art">${art(kind)}</div>
+        <div class="deal-body"><span class="from">From ${K.city(f)}</span><h3>${K.city(to)}</h3>
+        <span class="fare">${best.fare} <small>Wings one way</small></span>
+        <span class="how">${best.airlines.map((a) => K.mark(a)).join(' ')} ${how}</span></div></button>`;
+    }).join('');
+    el('deal-list').querySelectorAll('.deal').forEach((d) => d.addEventListener('click', () => {
+      state.from = d.dataset.from; state.to = d.dataset.to; paint(); window.scrollTo({ top: 0, behavior: 'smooth' });
+    }));
+  }
+  setTimeout(deals, 0);
+});
+</script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "88ccb07259304460851671af2eaa2b10"}'></script><!-- End Cloudflare Web Analytics -->
+</body>
+</html>

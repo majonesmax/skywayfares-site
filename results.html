@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your flights · Skyway Fares</title>
+<meta name="description" content="The flights that get you there.">
+<link rel="canonical" href="https://skywayfares.com/results.html">
+<meta name="robots" content="noindex">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Skyway Fares">
+<meta property="og:title" content="Your flights · Skyway Fares">
+<meta property="og:description" content="The flights that get you there.">
+<meta property="og:url" content="https://skywayfares.com/results.html">
+<meta property="og:image" content="https://skywayfares.com/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#fbf3e6">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Courier+Prime:wght@400;700&family=Jost:ital,wght@0,400;0,500;0,600;0,700;1,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<script src="frame.js"></script><script>SkyHead('results');</script>
+<main class="page">
+  <div class="trip-bar" id="bar"></div>
+  <div id="picked"></div>
+  <div class="results">
+    <aside class="filters" id="filters">
+      <div><h2>Sort by</h2>
+        <select id="sort" aria-label="Sort by">
+          <option value="fare">Lowest fare</option><option value="time">Shortest trip</option><option value="dep">Leaving earliest</option><option value="arr">Getting there earliest</option>
+        </select></div>
+      <div id="f-stops"><h2>Stops</h2></div>
+      <div id="f-time"><h2>Leaving</h2></div>
+      <div id="f-air"><h2>Airlines</h2></div>
+      <div><span class="ad-label">Advertisement</span><div id="ad-side" class="side-ad"></div></div>
+    </aside>
+    <section>
+      <p class="count" id="count"></p>
+      <div id="list"></div>
+    </section>
+  </div>
+</main>
+<script src="data.js" defer></script>
+<script src="feed.js" defer></script>
+<script src="skyway.js" defer></script>
+<script src="jobs.js" defer></script>
+<script>
+addEventListener('DOMContentLoaded', () => {
+  const K = Skyway;
+  K.frame('results');
+  // A search can come in on the address too: results.html?from=MSP&to=MIA&date=1985-11-27
+  const q = new URLSearchParams(location.search);
+  if (q.get('from') && q.get('to') && K.AP[q.get('from')] && K.AP[q.get('to')] && /^1985-\d\d-\d\d$/.test(q.get('date') || '')) {
+    K.save({ trip: { type: 'one', from: q.get('from'), to: q.get('to'), depart: q.get('date'), ret: null, pax: 1 } });
+    history.replaceState(null, '', 'results.html');
+  }
+  const s = K.load();
+  if (!s.trip) { location.href = 'index.html'; return; }
+  const ret = new URLSearchParams(location.search).get('leg') === 'ret' && s.trip.ret && s.out;
+  const from = ret ? s.trip.to : s.trip.from, to = ret ? s.trip.from : s.trip.to, iso = ret ? s.trip.ret : s.trip.depart;
+  const el = (id) => document.getElementById(id);
+  const all = K.search(from, to, iso);
+
+  el('bar').innerHTML = `<div><span class="muted">${ret ? 'Coming back' : 'Going'}</span>
+    <h1>${K.city(from)} to ${K.city(to)}</h1>${all.length ? `<p class="tagline" style="margin:2px 0 0">${K.stillFlying(all[0].airlines[Math.floor(Math.random() * all[0].airlines.length)])}</p>` : ''}<span class="when">${K.longDate(iso)} · ${s.trip.pax} traveler${s.trip.pax > 1 ? 's' : ''}</span></div>
+    <a class="btn ghost" href="index.html">Change trip</a>`;
+  if (ret) {
+    const o = s.out;
+    el('picked').innerHTML = `<div class="picked"><b>Going:</b> ${o.legs.map((l) => `${K.mark(l.al)} ${l.n}`).join(' ')}
+      leaves ${K.city(o.from)} ${K.clock(o.legs[0].depL)} and gets to ${K.city(o.to)} ${K.clock(o.legs.at(-1).arrL)}. ${o.fare} Wings.
+      <a href="results.html">Change</a></div>`;
+  }
+  K.fillAds([el('ad-side')], { house: !!ret, job: !ret });
+  el('ad-side').querySelector('.banner').style.cssText = 'width:100%;height:auto;min-height:60px;flex-wrap:wrap;padding:10px';
+
+  const BUCKETS = [['morning', 'Morning', 300, 720], ['afternoon', 'Afternoon', 720, 1020], ['evening', 'Evening', 1020, 1260], ['night', 'Night', 1260, 1740]];
+  const bucket = (it) => { const m = it.legs[0].depL; return (BUCKETS.find(([, , a, b]) => (m >= a && m < b) || (m + 1440 >= a && m + 1440 < b)) || BUCKETS[3])[0]; };
+  const STOPS = [[0, 'Nonstop'], [1, '1 stop'], [2, '2 stops']];
+  const off = { stops: new Set(), time: new Set(), air: new Set() };
+  function checks(id, items, key) {
+    el(id).insertAdjacentHTML('beforeend', items.filter(([, , n]) => n).map(([v, label, n]) =>
+      `<label><input type="checkbox" checked data-k="${key}" value="${v}"> ${label}<span class="n">${n}</span></label>`).join('') || '<span class="muted">None</span>');
+  }
+  checks('f-stops', STOPS.map(([v, l]) => [v, l, all.filter((i) => i.stops === v).length]), 'stops');
+  checks('f-time', BUCKETS.map(([v, l]) => [v, l, all.filter((i) => bucket(i) === v).length]), 'time');
+  const airs = [...new Set(all.flatMap((i) => i.airlines))].sort((a, b) => K.AL[a].short.localeCompare(K.AL[b].short));
+  checks('f-air', airs.map((a) => [a, `${K.mark(a)} ${K.AL[a].short}`, all.filter((i) => i.airlines.includes(a)).length]), 'air');
+  el('filters').addEventListener('change', (e) => {
+    const c = e.target.closest('[data-k]');
+    if (c) { const v = c.dataset.k === 'stops' ? +c.value : c.value; c.checked ? off[c.dataset.k].delete(v) : off[c.dataset.k].add(v); }
+    paint();
+  });
+
+  const pct = (it, t) => ((t - it.depT) / (it.arrT - it.depT)) * 100;
+  function card(it, i) {
+    const first = it.legs[0], last = it.legs.at(-1);
+    const stopsText = it.stops === 0 ? 'Nonstop' : it.legs.slice(0, -1).map((l, k) => K.stopNote(l, it.legs[k + 1])).join('. ');
+    const dots = it.legs.slice(0, -1).map((l) => `<i class="dot up" style="left:${Math.min(90, Math.max(10, pct(it, l.arr)))}%"><span>${l.to}</span></i>`).join('');
+    const legs = it.legs.map((l, k) => {
+      const a = K.AL[l.al];
+      const lay = k ? (() => { const w = Math.round((l.dep - it.legs[k - 1].arr) / 60000); const same = it.legs[k - 1].al === l.al && it.legs[k - 1].n === l.n; return `<div class="lay">${K.span(w)} in ${K.town(l.from)}. ${same ? 'Stay on the plane' : 'Change planes'}.</div>`; })() : '';
+      return `${lay}<div class="leg">${K.mark(l.al)}<span class="fl">${a.short} ${l.n}</span>
+        <span class="tm">${l.from} ${K.clock(l.depL)} → ${l.to} ${K.clock(l.arrL)}${K.dayMark(l.arrL) ? ' <sup>' + K.dayMark(l.arrL) + '</sup>' : ''}</span>
+        <span class="ty">${K.planeImg(l.al, l.kind, l.n)}<b>${K.typeName(l.al, l.kind)}</b></span></div>`;
+    }).join('');
+    return `<article class="it">
+      <div class="it-main">
+        <div class="it-top">
+          <div class="it-time">${K.clock(first.depL)}<small>${K.placeName(it.from)}</small></div>
+          <div class="route"><i class="dot" style="left:0%"><span>${it.from}</span></i>${dots}<i class="dot end" style="left:100%"><span>${it.to}</span></i></div>
+          <div class="it-time" style="text-align:right">${K.clock(last.arrL)}${K.dayMark(last.arrL) ? `<sup>${K.dayMark(last.arrL)} day</sup>` : ''}<small>${K.placeName(it.to)}</small></div>
+        </div>
+        <div class="it-airlines"><b>${K.span(it.elapsed)}</b> · ${stopsText}${it.airlines.length > 1 ? ` <span class="badge">${it.airlines.length} airlines</span>` : ''}</div>
+        <div class="legs">${legs}</div>
+      </div>
+      <div class="it-buy"><span class="fare">${it.fare}</span><small>Wings a traveler</small><button class="btn" data-i="${i}">Choose</button></div>
+    </article>`;
+  }
+  let shown = [];
+  function paint() {
+    shown = all.filter((it) => !off.stops.has(it.stops) && !off.time.has(bucket(it)) && !it.airlines.some((a) => off.air.has(a)));
+    const by = el('sort').value;
+    const key = { fare: (i) => i.fare * 1e6 + i.elapsed, time: (i) => i.elapsed * 1e4 + i.fare, dep: (i) => i.depT, arr: (i) => i.arrT }[by];
+    shown.sort((a, b) => key(a) - key(b));
+    el('count').textContent = all.length
+      ? `${shown.length === all.length ? `We found ${all.length} ways to get you there` : `Showing ${shown.length} of the ${all.length} ways we found`} on ${K.shortDate(iso)}. All times are local.`
+      : '';
+    el('list').innerHTML = all.length ? shown.map(card).join('') || '<div class="empty-state">No trips match those filters.</div>'
+      : `<div class="empty-state"><h3>No way there on this day</h3><p>We can't find flights from ${K.city(from)} to ${K.city(to)} on ${K.longDate(iso)}. Try another day or a bigger city nearby.</p></div>`;
+  }
+  el('sort').addEventListener('change', paint);
+  el('list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-i]');
+    if (!b) return;
+    const it = shown[+b.dataset.i];
+    const next = K.load();
+    if (ret) { next.ret = it; } else { next.out = it; delete next.ret; }
+    delete next.seats; delete next.meals; delete next.booking;
+    K.save(next);
+    location.href = !ret && next.trip.ret ? 'results.html?leg=ret' : 'seats.html';
+  });
+  paint();
+});
+</script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "88ccb07259304460851671af2eaa2b10"}'></script><!-- End Cloudflare Web Analytics -->
+</body>
+</html>
