@@ -218,6 +218,7 @@
     RC1979: '#2f5fa8', NWA: '#c8102e', WA1926: '#d0202e', EA1926: '#1d4f91', PS1949: '#e6007e', OZ1950: '#00845a',
     TW1930: '#b5121b', PA1927: '#0b5fa5', PI1948: '#13306b', OC1967: '#f26b1d', RW1968: '#e8b100', PE1981: '#7a1f3d',
     MC1981: '#008c95', BI1928: '#ef7d00', CO1934: '#c58b00', ML1979: '#a6192e', AL1979: '#5b2a86',
+    HP1981: '#4d6a9e', FL1950: '#d4360c', AQ1946: '#ec6f31',
   };
   const mark = (al) => `<span class="mark" style="--ink:${INK[al] || '#333'}" title="${AL[al].name}">${AL[al].code}</span>`;
 
